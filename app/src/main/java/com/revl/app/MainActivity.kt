@@ -17,7 +17,8 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.animation.AnimatedContent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(8,9,13)
         window.navigationBarColor = android.graphics.Color.rgb(8,9,13)
+        NotifStore.load(this)
         setContent { RevlApp() }
     }
 }
@@ -86,7 +88,7 @@ private val features = listOf(
     Feature("Mini Code Editor","TOOLS","Editor teks kode lokal",Icons.Default.Code),
     Feature("Widget Builder","STUDIO","Rancang preview widget",Icons.Default.DashboardCustomize),
     Feature("Privacy Dashboard","DEVICE","Pintasan kontrol privasi Android",Icons.Default.Security),
-    Feature("Notification Hub","DEVICE","Kelola akses notifikasi Android",Icons.Default.Notifications),
+    Feature("Notification Hub","DEVICE","Riwayat, filter, dan pencarian notifikasi",Icons.Default.Notifications),
     Feature("Gesture Lab","TOOLS","Uji pengaturan sensitivitas gesture",Icons.Default.Gesture),
     Feature("Device Benchmark","DEVICE","Tes komputasi singkat pada perangkat",Icons.Default.Bolt),
     Feature("Sensor Dashboard","DEVICE","Daftar sensor yang tersedia",Icons.Default.Sensors),
@@ -118,11 +120,12 @@ private val features = listOf(
     var page by remember { mutableStateOf("Home") }
     var selected by remember { mutableStateOf<Feature?>(null) }
     var redTheme by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) { delay(1900); splash = false }
+    LaunchedEffect(Unit) { delay(1200); splash = false }
     MaterialTheme(colorScheme = darkColorScheme(primary=if(redTheme) Red else Color(0xFF168CFF), background=Bg, surface=Panel)) {
         Surface(Modifier.fillMaxSize(), color=Bg) {
-            AnimatedContent(targetState=splash, label="intro") { isSplash ->
-                if(isSplash) Splash() else if(selected!=null) FeaturePage(selected!!,{selected=null},redTheme,{redTheme=it}) else MainPage(page,{page=it},{selected=it},redTheme)
+            BackHandler(selected!=null) { selected=null }
+            Crossfade(targetState=splash to selected, animationSpec=tween(320), label="page") { (isSplash,current) ->
+                if(isSplash) Splash() else if(current!=null) FeaturePage(current,{selected=null},redTheme,{redTheme=it}) else MainPage(page,{page=it},{selected=it},redTheme)
             }
         }
     }
@@ -132,7 +135,7 @@ private val features = listOf(
     val inf= rememberInfiniteTransition(label="logo")
     val scale by inf.animateFloat(0.92f,1.07f,infiniteRepeatable(tween(850),RepeatMode.Reverse),label="scale")
     var progress by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) { repeat(100){ progress=(it+1)/100f; delay(16) } }
+    LaunchedEffect(Unit) { repeat(100){ progress=(it+1)/100f; delay(10) } }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF260711),Bg,Color.Black))),contentAlignment=Alignment.Center) {
         Column(horizontalAlignment=Alignment.CenterHorizontally) {
             Box(Modifier.size(122.dp).scale(scale).clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(Color(0xFF4A0B1C),Panel))).border(1.dp,Red,CircleShape),contentAlignment=Alignment.Center) { Text("R",fontSize=82.sp,fontWeight=FontWeight.Black,color=Color.White); Text("✦",Modifier.align(Alignment.TopEnd).padding(12.dp),color=Red) }
@@ -147,11 +150,11 @@ private val features = listOf(
 @Composable private fun MainPage(page:String,onPage:(String)->Unit,onFeature:(Feature)->Unit,redTheme:Boolean) {
     Scaffold(containerColor=Bg,bottomBar={ NavigationBar(containerColor=Color(0xFF0D0F15)) {
         listOf("Home" to Icons.Default.Home,"AI" to Icons.Default.AutoAwesome,"Tools" to Icons.Default.GridView,"Device" to Icons.Default.PhoneAndroid,"Settings" to Icons.Default.Settings).forEach { (label,icon)->
-            NavigationBarItem(selected=page==label,onClick={onPage(label)},icon={Icon(icon,null)},label={Text(label,fontSize=9.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=if(redTheme)Red else Color.Cyan,selectedTextColor=if(redTheme)Red else Color.Cyan,indicatorColor=Panel,unselectedIconColor=Muted,unselectedTextColor=Muted))
+            NavigationBarItem(selected=page==label,onClick={onPage(label)},icon={BadgedBox(badge={if(label=="Device"&&NotifStore.unread>0)Badge{Text("${NotifStore.unread}")}}){Icon(icon,null)}},label={Text(label,fontSize=9.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=if(redTheme)Red else Color.Cyan,selectedTextColor=if(redTheme)Red else Color.Cyan,indicatorColor=Panel,unselectedIconColor=Muted,unselectedTextColor=Muted))
         }
     }}) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically) { Text("REVL",fontSize=28.sp,fontWeight=FontWeight.Black,letterSpacing=3.sp,color=Color.White); Text(".",fontSize=30.sp,color=if(redTheme)Red else Color.Cyan); Spacer(Modifier.weight(1f)); Text("V1.0",color=Muted,fontSize=10.sp) }
+            Row(verticalAlignment=Alignment.CenterVertically) { Text("REVL",fontSize=28.sp,fontWeight=FontWeight.Black,letterSpacing=3.sp,color=Color.White); Text(".",fontSize=30.sp,color=if(redTheme)Red else Color.Cyan); Spacer(Modifier.weight(1f)); Text("V1.1.1",color=Muted,fontSize=10.sp) }
             when(page) {
                 "Home" -> { Spacer(Modifier.height(12.dp)); Text("BEYOND LIMITS",color=Muted,fontSize=10.sp,letterSpacing=3.sp); Text("Your device. Your control.",color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Bold); Spacer(Modifier.height(16.dp)); DeviceOverview(); Spacer(Modifier.height(20.dp)); Section("FEATURES", "50 MODULES"); FeatureGrid(features,onFeature) }
                 "AI" -> { Spacer(Modifier.height(22.dp)); Text("AI COMMAND CENTER",color=Red,fontSize=11.sp,letterSpacing=2.sp); Text("Local assistant",color=Color.White,fontSize=25.sp,fontWeight=FontWeight.Bold); Spacer(Modifier.height(12.dp)); FeatureGrid(features.filter{it.category=="AI CENTER"},onFeature) }
@@ -166,7 +169,7 @@ private val features = listOf(
 @Composable private fun Section(title:String,sub:String) { Row(verticalAlignment=Alignment.CenterVertically){Text(title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=13.sp,letterSpacing=1.sp);Spacer(Modifier.weight(1f));Text(sub,color=Red,fontSize=10.sp)};Spacer(Modifier.height(10.dp)) }
 @Composable private fun FeatureGrid(list:List<Feature>,onFeature:(Feature)->Unit) {
     LazyVerticalGrid(columns=GridCells.Fixed(2),modifier=Modifier.fillMaxWidth().heightIn(max=2400.dp),userScrollEnabled=false,horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
-        items(list){f->Card(onClick={onFeature(f)},modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),border=BorderStroke(1.dp,Color(0xFF292D38)),shape=RoundedCornerShape(15.dp)) { Column(Modifier.padding(13.dp)) { Icon(f.icon,null,tint=Red,modifier=Modifier.size(22.dp));Spacer(Modifier.height(10.dp));Text(f.name,color=Color.White,fontSize=12.sp,fontWeight=FontWeight.SemiBold);Text(f.category,color=Muted,fontSize=8.sp,letterSpacing=1.sp) } } }
+        items(list){f->Card(onClick={onFeature(f)},modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),border=BorderStroke(1.dp,Color(0xFF292D38)),shape=RoundedCornerShape(15.dp)) { Column(Modifier.padding(13.dp)) { Row{Icon(f.icon,null,tint=Red,modifier=Modifier.size(22.dp));if(f.name=="Notification Hub"&&NotifStore.unread>0){Spacer(Modifier.weight(1f));Badge{Text("${NotifStore.unread}")}}};Spacer(Modifier.height(10.dp));Text(f.name,color=Color.White,fontSize=12.sp,fontWeight=FontWeight.SemiBold);Text(f.category,color=Muted,fontSize=8.sp,letterSpacing=1.sp) } } }
     }
 }
 
@@ -194,7 +197,7 @@ private val features = listOf(
         Spacer(Modifier.height(12.dp));Icon(f.icon,null,tint=Red,modifier=Modifier.size(42.dp));Spacer(Modifier.height(8.dp));Text(f.name,color=Color.White,fontSize=26.sp,fontWeight=FontWeight.Bold);Text(f.desc,color=Muted,fontSize=12.sp);Spacer(Modifier.height(18.dp))
         when(f.name) {
             "Theme Engine" -> { Text("Pilih aksen REVL",color=Color.White);Button(onClick={onTheme(!redTheme)},colors=ButtonDefaults.buttonColors(containerColor=if(redTheme)Red else Color(0xFF168CFF)),modifier=Modifier.fillMaxWidth()){Text(if(redTheme)"AKTIFKAN BLUE TECH" else "AKTIFKAN RED NEON")} }
-            "AI Assistant","AI Command Center" -> { OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Tulis perintah")});Button(onClick={output=localAssistant(input)},Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Red)){Text("JALANKAN")};Result(output) }
+            "AI Assistant","AI Command Center" -> { Text("Mode lokal aktif • AI online belum dikonfigurasi",color=Muted,fontSize=11.sp); OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Tulis perintah")});Button(onClick={output=localAssistant(input)},Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Red)){Text("JALANKAN")};Result(output) }
             "AI Repair" -> { Text("Pemeriksaan mandiri",color=Color.White,fontWeight=FontWeight.Bold); listOf("Periksa ruang penyimpanan","Periksa penggunaan baterai","Periksa pembaruan Android","Tinjau aplikasi yang tidak dikenal").forEach { var checked by remember { mutableStateOf(false) }; Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked,{checked=it},colors=CheckboxDefaults.colors(checkedColor=Red));Text(it,color=Color.White,fontSize=13.sp)} }; ActionButton("BUKA PENGATURAN PERANGKAT"){openSettings(ctx,Settings.ACTION_SETTINGS)} }
             "Live Monitor","RAM Monitor" -> { DeviceOverview(); ActionButton("SEGARKAN DATA") { count++ }; Text("Data diperbarui otomatis saat halaman aktif.",color=Muted,fontSize=11.sp) }
             "Storage Visualizer" -> { val st=StatFs(Environment.getDataDirectory().path); val total=st.totalBytes; val free=st.availableBytes; Text("Total ${total/1024/1024/1024} GB",color=Color.White);Text("Terpakai ${(total-free)/1024/1024/1024} GB",color=Red);Text("Tersedia ${free/1024/1024/1024} GB",color=Muted);LinearProgressIndicator({((total-free).toFloat()/total).coerceIn(0f,1f)},Modifier.fillMaxWidth().padding(vertical=12.dp),color=Red) }
@@ -203,7 +206,7 @@ private val features = listOf(
             "Sensor Dashboard","Compass","Level Meter" -> { val sm=ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager;val sensors=sm.getSensorList(Sensor.TYPE_ALL);Text("${sensors.size} sensor terdeteksi",color=Red,fontWeight=FontWeight.Bold);sensors.take(30).forEach{Text("• ${it.name}",color=Color.White,fontSize=12.sp)} }
             "App Analyzer" -> ActionButton("KELOLA APLIKASI TERPASANG"){openSettings(ctx,Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS)}
             "Privacy Dashboard" -> ActionButton("BUKA PRIVASI ANDROID"){openSettings(ctx,Settings.ACTION_PRIVACY_SETTINGS)}
-            "Notification Hub" -> ActionButton("KELOLA AKSES NOTIFIKASI"){openSettings(ctx,"android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")}
+            "Notification Hub" -> NotificationHub()
             "App Settings" -> ActionButton("PENGATURAN REVL"){openSettings(ctx,Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${ctx.packageName}")}
             "Calendar" -> ActionButton("BUKA KALENDER"){launch(ctx,Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR))}
             "Contacts" -> ActionButton("BUKA KONTAK"){launch(ctx,Intent(Intent.ACTION_VIEW).setType("vnd.android.cursor.dir/contact"))}
@@ -239,7 +242,7 @@ private val features = listOf(
 
 @Composable private fun ActionButton(label:String,onClick:()->Unit){Button(onClick=onClick,modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Red),shape=RoundedCornerShape(12.dp)){Text(label,fontWeight=FontWeight.Bold)}}
 @Composable private fun Result(text:String){if(text.isNotBlank())Card(Modifier.fillMaxWidth().padding(top=12.dp),colors=CardDefaults.cardColors(containerColor=Panel),border=BorderStroke(1.dp,Red.copy(alpha=.25f))){Text(text,color=Color.White,fontSize=13.sp,modifier=Modifier.padding(14.dp))}}
-@Composable private fun SettingsPage(redTheme:Boolean){Text("SETTINGS",color=Red,fontSize=11.sp,letterSpacing=2.sp);Text("REVL preferences",color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.height(12.dp));listOf("Version • 1.0.0","Native Kotlin + Jetpack Compose","Android 12–16 (API 31–36)","50 feature modules","Local-first • no account required").forEach{Card(Modifier.fillMaxWidth().padding(bottom=8.dp),colors=CardDefaults.cardColors(containerColor=Panel)){Text(it,color=Color.White,modifier=Modifier.padding(16.dp),fontSize=13.sp)}}}
+@Composable private fun SettingsPage(redTheme:Boolean){Text("SETTINGS",color=Red,fontSize=11.sp,letterSpacing=2.sp);Text("REVL preferences",color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.height(12.dp));listOf("Version • 1.1.1","Native Kotlin + Jetpack Compose","Android 12–16 (API 31–36)","50 feature modules","Local-first • no account required").forEach{Card(Modifier.fillMaxWidth().padding(bottom=8.dp),colors=CardDefaults.cardColors(containerColor=Panel)){Text(it,color=Color.White,modifier=Modifier.padding(16.dp),fontSize=13.sp)}}}
 
 private fun localAssistant(s:String):String { val q=s.lowercase();return when{q.isBlank()->"Tulis perintah, misalnya: buka baterai, cek RAM, jaringan, atau privasi.";"ram" in q||"memori" in q->"Buka modul RAM Monitor atau Live Monitor untuk membaca penggunaan memori.";"baterai" in q->"Buka Battery Insight untuk membaca kapasitas baterai.";"wifi" in q||"jaringan" in q->"Buka Network Radar untuk melihat jenis koneksi aktif.";"notifikasi" in q->"Buka Notification Hub lalu izinkan akses di pengaturan Android.";"privasi" in q->"Buka Privacy Dashboard untuk pintasan kontrol privasi Android.";"desain" in q||"logo" in q||"wallpaper" in q->"Buka Pixel Studio, Wallpaper Lab, atau Icon Forge.";"fitur" in q->"REVL berisi 50 modul dalam kategori AI, Studio, Device, Network, dan Tools.";else->"Aku asisten lokal REVL. Aku bisa membantu navigasi modul dan info dasar perangkat. AI cloud belum dikonfigurasi."} }
 private fun safeCalc(s:String):String { if(s.isBlank())return "Masukkan ekspresi matematika sederhana.";return "Kalkulator menerima angka dan operator dasar. Untuk keamanan, gunakan aplikasi kalkulator sistem untuk ekspresi kompleks." }
